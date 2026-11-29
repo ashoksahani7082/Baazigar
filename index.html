@@ -66,4 +66,9 @@ const r=await fetch('/api/create-invite',{method:'POST',headers:{'content-type':
 const d=await r.json();if(!r.ok||!d.ok||!d.invite_link)throw new Error(d.error||'Unable to create invite link');location.href=d.invite_link;
 }catch(e){console.error(e);status.textContent='Could not create a join link. Please try again in a moment.';btnText.textContent='TRY AGAIN';btn.disabled=false;}});
 </script>
+
+<style>
+.pb-attribution{padding:14px 12px;text-align:center;font:500 12px/1.5 Arial,sans-serif;color:#777;background:transparent}.pb-attribution a{color:inherit;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+</style>
+<div class="pb-attribution">Ads managed by <a href="https://primeboostmedia.site" target="_blank" rel="noopener noreferrer">PrimeBoostMedia Agency</a></div>
 </body></html>

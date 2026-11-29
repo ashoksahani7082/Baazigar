@@ -47,6 +47,13 @@ html{overflow-x:hidden;overflow-y:auto;min-height:100%;}body{padding-top:72px!im
 .pb-attribution{width:min(100% - 24px,960px);margin:22px auto 14px!important;padding:16px 18px!important;display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:6px 10px;border:1px solid rgba(224,183,86,.55);border-radius:14px;background:linear-gradient(110deg,#071426,#102847 55%,#071426)!important;color:#e5eaf1!important;text-align:center;font:600 11px/1.5 Inter,Arial,sans-serif!important;box-shadow:0 8px 24px rgba(0,0,0,.14);}.pb-attribution .pb-footer-label{color:#e5bd62;font-size:9px;font-weight:900;letter-spacing:1.5px;}.pb-attribution a{color:#fff!important;font-size:13px;font-weight:900;text-decoration:none!important;}.pb-attribution .pb-footer-domain{color:#c4d0df;font-size:10px;}
 @media(max-width:480px){body{padding-top:66px!important}.pb-brandbar{min-height:50px;gap:7px;padding:8px 7px}.pb-brandbar .pb-kicker{font-size:8px;letter-spacing:1px}.pb-brandbar strong{font-size:11px}.pb-brandbar .pb-domain{display:none}.pb-attribution{width:calc(100% - 20px);padding:13px 10px!important;}}
 </style>
+<style id="pb-layout-fix">
+/* PrimeBoostMedia layout correction: keep the agency footer below the landing-page content */
+body{display:flex!important;flex-direction:column!important;align-items:center!important;justify-content:center!important;gap:18px!important;min-height:100vh!important;}
+body>.pb-brandbar{position:fixed!important;top:0!important;left:0!important;right:0!important;}
+.pb-attribution{display:flex!important;position:relative!important;inset:auto!important;flex:0 0 auto!important;width:min(100%,960px)!important;max-width:100%!important;margin:0 auto!important;}
+@media(max-width:480px){body{gap:14px!important;padding-bottom:18px!important}.pb-attribution{width:100%!important}}
+</style>
 </head>
 <body class="min-h-screen flex items-center justify-center px-4 py-6">
 <a class="pb-brandbar" href="https://primeboostmedia.site" target="_blank" rel="noopener noreferrer" aria-label="Powered by PrimeBoostMedia Agency — visit primeboostmedia.site"><span class="pb-kicker">POWERED BY</span><strong>PrimeBoostMedia Agency</strong><span class="pb-domain">primeboostmedia.site</span></a>

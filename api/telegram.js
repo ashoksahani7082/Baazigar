@@ -124,39 +124,32 @@ export default async function handler(req, res) {
         click_id: attribution?.click_id || null
       });
 
-      if (!userId || !chatId) {
-        console.error("Cannot send Subscribe: Telegram user/chat ID missing");
-      } else {
-        // Include Telegram's join-request timestamp so a later, genuinely new
-        // request by the same user gets its own event, while webhook retries
-        // for the same request keep the same event_id.
-        const requestTime = request.date || Math.floor(Date.now() / 1000);
-        const eventId = `subscribe_${chatId}_${userId}_${requestTime}`;
-        const lockKey = `capi_event:${eventId}`;
-        const lock = await redisCommand(["SET", lockKey, "processing", "NX", "EX", 180]);
-
-        if (lock === "OK") {
-          try {
-            const result = await sendMetaSubscribe(
-              attribution,
-              requestTime,
-              eventId,
-              userId
-            );
-            await redisCommand(["SET", lockKey, "sent", "EX", 60 * 60 * 24 * 90]);
-            console.log("Meta CAPI Subscribe sent on join request", {
-              event_id: eventId,
-              click_id: attribution?.click_id || null,
-              events_received: result.events_received ?? null
-            });
-          } catch (metaError) {
-            await redisCommand(["DEL", lockKey]);
-            console.error("Meta CAPI Subscribe failed on join request:", metaError.message);
-            return res.status(502).json({ ok: false, error: "Meta CAPI delivery failed" });
-          }
-        } else {
-          console.log("Meta CAPI Subscribe duplicate/in-progress ignored", { event_id: eventId });
+      // Match B2 Express behavior: only send Subscribe when this request
+      // has a saved landing-page click attribution.
+      if (attribution?.click_id) {
+        const eventId = `subscriber_${attribution.click_id}`;
+        try {
+          const metaResult = await sendMetaSubscribe(
+            attribution,
+            request.date || Math.floor(Date.now() / 1000),
+            eventId,
+            userId
+          );
+          console.log("Meta CAPI Subscribe sent", {
+            event_id: eventId,
+            click_id: attribution.click_id,
+            events_received: metaResult.events_received ?? null,
+            matched_by_click_id: true
+          });
+        } catch (metaError) {
+          console.error("Meta CAPI Subscribe failed:", metaError.message);
         }
+      } else {
+        console.log("Meta CAPI Subscribe skipped: no click attribution found", {
+          chat_id: chatId || null,
+          user_id: userId || null,
+          invite_link_present: Boolean(inviteLink)
+        });
       }
     }
 

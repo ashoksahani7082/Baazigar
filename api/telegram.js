@@ -127,15 +127,19 @@ export default async function handler(req, res) {
       if (!userId || !chatId) {
         console.error("Cannot send Subscribe: Telegram user/chat ID missing");
       } else {
-        const eventId = `subscribe_${chatId}_${userId}`;
+        // Include Telegram's join-request timestamp so a later, genuinely new
+        // request by the same user gets its own event, while webhook retries
+        // for the same request keep the same event_id.
+        const requestTime = request.date || Math.floor(Date.now() / 1000);
+        const eventId = `subscribe_${chatId}_${userId}_${requestTime}`;
         const lockKey = `capi_event:${eventId}`;
-        const lock = await redisCommand(["SET", lockKey, "processing", "NX", "EX", 600]);
+        const lock = await redisCommand(["SET", lockKey, "processing", "NX", "EX", 180]);
 
         if (lock === "OK") {
           try {
             const result = await sendMetaSubscribe(
               attribution,
-              request.date || Math.floor(Date.now() / 1000),
+              requestTime,
               eventId,
               userId
             );

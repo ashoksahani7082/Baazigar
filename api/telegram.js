@@ -20,7 +20,7 @@ async function getAttribution(inviteLink) {
   try { return JSON.parse(raw); } catch { return null; }
 }
 
-async function sendMetaSubscribe(attribution, eventTime, eventId) {
+async function sendMetaSubscribe(attribution, eventTime, eventId, telegramUserId) {
   const accessToken = process.env.META_CAPI_ACCESS_TOKEN;
   const pixelId = process.env.META_PIXEL_ID;
   const apiVersion = process.env.META_GRAPH_API_VERSION || "v24.0";
@@ -31,8 +31,12 @@ async function sendMetaSubscribe(attribution, eventTime, eventId) {
   const userData = {};
   if (attribution?.fbp) userData.fbp = attribution.fbp;
   if (attribution?.fbc) userData.fbc = attribution.fbc;
-  if (attribution?.click_id) {
-    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(attribution.click_id));
+
+  // Prefer the landing-page click ID. If it is unavailable, use a hashed
+  // Telegram user identifier so the join-request event can still be sent.
+  const externalId = attribution?.click_id || (telegramUserId ? `telegram:${telegramUserId}` : null);
+  if (externalId) {
+    const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(externalId));
     userData.external_id = Array.from(new Uint8Array(digest))
       .map((b) => b.toString(16).padStart(2, "0")).join("");
   }
@@ -81,8 +85,7 @@ export default async function handler(req, res) {
   try {
     const update = req.body || {};
 
-    // Save attribution when the user submits a join request. Subscribe is not
-    // sent here: it is sent only after Telegram confirms actual membership.
+    // Fire Subscribe immediately when Telegram delivers the join request.
     if (update.chat_join_request) {
       const request = update.chat_join_request;
       const inviteLink = request.invite_link?.invite_link || null;
@@ -120,9 +123,41 @@ export default async function handler(req, res) {
         chat_id: chatId || null, user_id: userId || null,
         click_id: attribution?.click_id || null
       });
+
+      if (!userId || !chatId) {
+        console.error("Cannot send Subscribe: Telegram user/chat ID missing");
+      } else {
+        const eventId = `subscribe_${chatId}_${userId}`;
+        const lockKey = `capi_event:${eventId}`;
+        const lock = await redisCommand(["SET", lockKey, "processing", "NX", "EX", 600]);
+
+        if (lock === "OK") {
+          try {
+            const result = await sendMetaSubscribe(
+              attribution,
+              request.date || Math.floor(Date.now() / 1000),
+              eventId,
+              userId
+            );
+            await redisCommand(["SET", lockKey, "sent", "EX", 60 * 60 * 24 * 90]);
+            console.log("Meta CAPI Subscribe sent on join request", {
+              event_id: eventId,
+              click_id: attribution?.click_id || null,
+              events_received: result.events_received ?? null
+            });
+          } catch (metaError) {
+            await redisCommand(["DEL", lockKey]);
+            console.error("Meta CAPI Subscribe failed on join request:", metaError.message);
+            return res.status(502).json({ ok: false, error: "Meta CAPI delivery failed" });
+          }
+        } else {
+          console.log("Meta CAPI Subscribe duplicate/in-progress ignored", { event_id: eventId });
+        }
+      }
     }
 
-    // Telegram sends chat_member when the user is actually added/approved.
+    // Membership approval is no longer used to fire Subscribe; that event
+    // has already been sent at join-request time. Clean up pending attribution.
     if (update.chat_member) {
       const change = update.chat_member;
       const oldMember = change.old_chat_member;
@@ -130,36 +165,7 @@ export default async function handler(req, res) {
       const userId = newMember?.user?.id;
       const chatId = change.chat?.id;
       const becameMember = !isMember(oldMember) && isMember(newMember);
-
       if (becameMember && userId && chatId) {
-        const inviteLink = change.invite_link?.invite_link || null;
-        let attribution = await getAttribution(inviteLink);
-        if (!attribution) {
-          const pendingRaw = await redisCommand(["GET", `pending_user:${chatId}:${userId}`]);
-          if (pendingRaw) {
-            try { attribution = JSON.parse(pendingRaw); } catch { attribution = null; }
-          }
-        }
-
-        if (attribution?.click_id) {
-          const eventId = `subscribe_${attribution.click_id}_${userId}`;
-          const lockKey = `capi_event:${eventId}`;
-          const lock = await redisCommand(["SET", lockKey, "processing", "NX", "EX", 600]);
-          if (lock === "OK") {
-            try {
-              await sendMetaSubscribe(attribution, change.date || Math.floor(Date.now() / 1000), eventId);
-              await redisCommand(["SET", lockKey, "sent", "EX", 60 * 60 * 24 * 90]);
-              console.log("Meta CAPI Subscribe sent", { event_id: eventId, click_id: attribution.click_id });
-            } catch (metaError) {
-              await redisCommand(["DEL", lockKey]);
-              console.error("Meta CAPI Subscribe failed:", metaError.message);
-              return res.status(502).json({ ok: false, error: "Meta CAPI delivery failed" });
-            }
-          } else {
-            console.log("Meta CAPI Subscribe duplicate ignored", { event_id: eventId });
-          }
-        }
-
         await redisCommand(["DEL", `pending_user:${chatId}:${userId}`]);
       }
     }
